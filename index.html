@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Paint an ink-lined desert with up to eight players. Swap between blobs, jets and spray, then mix colours on the ground.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <title>Painted Dunes</title>
+  <link rel="icon" href="./favicon.ico">
+  <style>
+    * { box-sizing: border-box; }
+    html, body, canvas, #cover { margin: 0; width: 100%; height: 100%; }
+    body { background: white; color: black; font: 500 16px/1.45 system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; touch-action: none; outline: none; }
+    #cover { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; background: white; padding: 16px; }
+    #cover[hidden] { display: none; }
+    h1 { font-size: clamp(32px, 6vmin, 54px); letter-spacing: -.065em; line-height: 1; margin: 0; }
+    p { max-width: 32ch; margin: 14px auto; text-wrap: balance; }
+    .ink { display: flex; justify-content: center; gap: 6px; margin-bottom: 24px; }
+    i { width: 22px; height: 22px; background: #ff4161; border: 2px solid; border-radius: 50%; animation: bounce 1.15s ease-in-out infinite; }
+    i:nth-child(2) { background: #007fff; animation-delay: .1s; }
+    i:nth-child(3) { background: #ffe600; animation-delay: .2s; }
+    @keyframes bounce { 0%, 50%, 100% { transform: none; } 25% { transform: translateY(-9px); } }
+    @media (prefers-reduced-motion: reduce) { i { animation: none; } }
+    #cover.failed i { animation: none; }
+    button { border: 2px solid; border-radius: 10px; background: white; padding: 8px 18px; font: inherit; color: black; cursor: pointer; box-shadow: 2px 3px black; }
+    button:hover, button:focus-visible { background: #ffe600; }
+    button:active { transform: translate(2px,3px); box-shadow: none; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="Painted Dunes. Click to aim, use WASD to move and hold the mouse button to paint. Press Tab for controls and multiplayer."></canvas>
+  <div id="cover">
+    <div>
+      <div class="ink" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h1>Painted Dunes</h1>
+      <p id="status" role="status">Loading paint…</p>
+      <noscript>Enable JavaScript to play.</noscript>
+      <button id="retry" hidden>Try again</button>
+    </div>
+  </div>
+  <script type="module">
+    const cover = document.querySelector("#cover");
+    const message = document.querySelector("#status");
+    const retry = document.querySelector("#retry");
+    const canvas = document.querySelector("#canvas");
+    retry.onclick = () => location.reload();
+    function fail(text) {
+      cover.classList.add("failed");
+      cover.hidden = retry.hidden = false;
+      message.textContent = text;
+    }
+    const needsGPU = "This game needs WebGPU. Try a recent version of Chrome or Edge with graphics acceleration enabled.";
+    async function start() {
+      if (!navigator.gpu) return fail(needsGPU);
+      const single = new URLSearchParams(location.search).has("single");
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (!single && !ios && !crossOriginIsolated && navigator.serviceWorker && !navigator.serviceWorker.controller) {
+        try {
+          await navigator.serviceWorker.register("./isolation.js", { scope: "./" });
+          await Promise.race([
+            new Promise(resolve => {
+              if (navigator.serviceWorker.controller) resolve();
+              else navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+            }),
+            new Promise(resolve => setTimeout(resolve, 4000))
+          ]);
+          if (navigator.serviceWorker.controller) {
+            location.reload();
+            return;
+          }
+        } catch {
+          // Browsers that block service workers can still run the single-threaded build.
+        }
+      }
+      try {
+        const base = new URL("./", import.meta.url);
+        const threaded = !single && !ios && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
+        const runtime = new URL(threaded ? "mt/" : "st/", base);
+        const { createGame } = await import(new URL("main.js", runtime));
+        const game = createGame({
+          canvas,
+          baseUrl: base.href,
+          wasmUrl: new URL("game.wasm", runtime).href,
+          args: ["--standalone", "--github-pages"]
+        });
+        game.oncrash = () => fail("The game stopped. Reload to start a new session.");
+        game.onexit = () => fail("Your session has ended.");
+        await game.ready;
+        if (game.running) {
+          cover.hidden = true;
+          canvas.focus({ preventScroll: true });
+        }
+      } catch (error) {
+        if (error.code === "webgpu_unavailable") fail(needsGPU);
+        else if (error.code === "memory_unavailable") fail("Close some other tabs to free up memory, then try again.");
+        else fail("The game couldn’t load. Check your connection and try again.");
+        console.error(error);
+      }
+    }
+    start();
+  </script>
+</body>
+</html>
