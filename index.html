@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Paint an ink-lined desert with up to eight players. Swap between blobs, jets and spray, then mix colours on the ground.">
+  <meta name="description" content="Paint an ink-lined desert with up to eight players. Mix wet paint on the dunes, trees and cliffs with Blob, Jet, Mist and Fine.">
   <meta name="theme-color" content="#ffffff">
   <meta name="referrer" content="no-referrer">
   <title>Painted Dunes</title>
@@ -30,7 +30,7 @@
   </style>
 </head>
 <body>
-  <canvas id="canvas" tabindex="0" aria-label="Painted Dunes. Click to aim, use WASD to move and hold the mouse button to paint. Press Tab for controls and multiplayer."></canvas>
+  <canvas id="canvas" tabindex="0" aria-label="Painted Dunes. Click to aim, use WASD to move and hold the mouse button to paint. Use keys 1 through 4 to switch tips. Press Tab for controls and multiplayer."></canvas>
   <div id="cover">
     <div>
       <div class="ink" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -98,7 +98,7 @@
         const base = new URL("./", import.meta.url);
         const threaded = !single && !ios && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
         const runtime = new URL(threaded ? "mt/" : "st/", base);
-        const version = threaded ? "0ce2303502d4" : "b8ddbb60d81a";
+        const version = threaded ? "107f0e086dab" : "143017debfa5";
         const { createGame } = await import(new URL("main.js", runtime));
         const audioContext = threaded ? undefined : new AudioContext({ latencyHint: "interactive" });
         const args = ["--standalone", "--github-pages"];
