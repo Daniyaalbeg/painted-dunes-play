@@ -98,7 +98,7 @@
         const base = new URL("./", import.meta.url);
         const threaded = !single && !ios && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
         const runtime = new URL(threaded ? "mt/" : "st/", base);
-        const version = threaded ? "225ac9332a20" : "23a71f7fc4c5";
+        const version = threaded ? "c6afa8478be1" : "14c9a0ee9e2c";
         const { createGame } = await import(new URL("main.js", runtime));
         const audioContext = threaded ? undefined : new AudioContext({ latencyHint: "interactive" });
         const args = ["--standalone", "--github-pages"];
