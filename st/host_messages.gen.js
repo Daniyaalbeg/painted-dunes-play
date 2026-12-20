@@ -1,0 +1,1 @@
+function D(j,y,z){j.setUint32(y+0,z.sample_rate??0,!0),j.setUint32(y+4,z.channels??0,!0)}function F(j,y){return{sample_rate:j.getUint32(y+0,!0),channels:j.getUint32(y+4,!0)}}var I={hash:0x487a3498ce7b68b1n,messages:{paint_mix_block:{tag:16,size:8,toHost:!0,encode:D,decode:F}}};function J(j){return j.host(I)}export{J as hostMessages,I as HOST_SCHEMA};

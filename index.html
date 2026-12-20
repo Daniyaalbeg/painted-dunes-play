@@ -52,6 +52,25 @@
       message.textContent = text;
     }
     const needsGPU = "This game needs WebGPU. Try a recent version of Chrome or Edge with graphics acceleration enabled.";
+    function playMix(host, context) {
+      let next = 0;
+      host.on.paint_mix_block(({ channels, sample_rate }, bytes) => {
+        if (context.state !== "running" || document.hidden) return;
+        const pcm = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+        const clip = context.createBuffer(channels, pcm.length / channels, sample_rate);
+        for (let c = 0; c < channels; c++) {
+          const output = clip.getChannelData(c);
+          for (let i = 0; i < output.length; i++) output[i] = pcm[i * channels + c];
+        }
+        const node = context.createBufferSource();
+        node.buffer = clip;
+        node.connect(context.destination);
+        const now = context.currentTime;
+        if (next <= now || next > now + 0.2) next = now + 0.04;
+        node.start(next);
+        next += clip.duration;
+      });
+    }
     async function start() {
       if (!navigator.gpu) return fail(needsGPU);
       const single = new URLSearchParams(location.search).has("single");
@@ -79,13 +98,20 @@
         const base = new URL("./", import.meta.url);
         const threaded = !single && !ios && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
         const runtime = new URL(threaded ? "mt/" : "st/", base);
+        const version = threaded ? "0ce2303502d4" : "b8ddbb60d81a";
         const { createGame } = await import(new URL("main.js", runtime));
+        const audioContext = threaded ? undefined : new AudioContext({ latencyHint: "interactive" });
+        const args = ["--standalone", "--github-pages"];
+        if (audioContext) args.push("--page-audio");
         const game = createGame({
-          canvas,
+          canvas, audioContext, args,
           baseUrl: base.href,
-          wasmUrl: new URL("game.wasm", runtime).href,
-          args: ["--standalone", "--github-pages"]
+          wasmUrl: new URL("game.wasm?v=" + version, runtime).href
         });
+        if (audioContext) {
+          const { hostMessages } = await import(new URL("host_messages.gen.js", runtime));
+          playMix(hostMessages(game), audioContext);
+        }
         game.oncrash = () => fail("The game stopped. Reload to start a new session.");
         game.onexit = () => fail("Your session has ended.");
         await game.ready;
