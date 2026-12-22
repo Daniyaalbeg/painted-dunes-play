@@ -71,11 +71,31 @@
         next += clip.duration;
       });
     }
+    const release = "cfe23c84345d";
+    const base = new URL("./", import.meta.url);
+    // Fetch the largest files side by side now. The game would otherwise find them one dependency at a time.
+    async function warm(runtime, version) {
+      try {
+        const stale = (await caches.keys()).filter(key => key.startsWith("paint-") && key !== "paint-" + release);
+        await Promise.all(stale.map(key => caches.delete(key)));
+        await caches.open("paint-" + release);
+      } catch {
+        // Private windows can block storage. The browser's own cache still applies.
+      }
+      const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+      const texture = adapter?.features.has("texture-compression-bc") ? "bc1" : adapter?.features.has("texture-compression-astc") ? "astc" : "etc2";
+      const files = ["cooked/catalog.hza","cooked/multiplayer_template/fonts/Ink-Bold.page000.hza.br","cooked/multiplayer_template/fonts/Ink-Regular.page000.hza.br","cooked/multiplayer_template/maps/garden/garden.hza","cooked/multiplayer_template/maps/dock/dock.hza","cooked/multiplayer_template/maps/square/square.hza","cooked/multiplayer_template/desert/scenery/scenery.hza","cooked/multiplayer_template/characters/kaigen_bot_female/kaigen_bot_female.hza","cooked/multiplayer_template/characters/textures/KaigenBotFemale_BaseColor_@texture@.ktx.br","cooked/multiplayer_template/glove/reload/reload.hza"].map(path => path.replace("@texture@", texture));
+      for (const path of [runtime + "/game.wasm?v=" + version, ...files]) {
+        fetch(new URL(path, base)).then(response => response.arrayBuffer()).catch(() => {});
+      }
+    }
     async function start() {
       if (!navigator.gpu) return fail(needsGPU);
       const single = new URLSearchParams(location.search).has("single");
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const threadable = !single && !ios && typeof navigator.serviceWorker !== "undefined";
+      if (!threadable) navigator.serviceWorker?.register("./isolation.js", { scope: "./" }).catch(() => {});
       if (!single && !ios && !crossOriginIsolated && navigator.serviceWorker && !navigator.serviceWorker.controller) {
         try {
           await navigator.serviceWorker.register("./isolation.js", { scope: "./" });
@@ -95,10 +115,10 @@
         }
       }
       try {
-        const base = new URL("./", import.meta.url);
         const threaded = !single && !ios && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
         const runtime = new URL(threaded ? "mt/" : "st/", base);
-        const version = threaded ? "e3d1d3798cb8" : "e5ed4d9a05a0";
+        const version = threaded ? "0af3f3ec6cbc" : "91c103f4c5ea";
+        warm(threaded ? "mt" : "st", version);
         const { createGame } = await import(new URL("main.js", runtime));
         const audioContext = threaded ? undefined : new AudioContext({ latencyHint: "interactive" });
         const args = ["--standalone", "--github-pages"];
