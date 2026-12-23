@@ -26,11 +26,22 @@
     #cover.failed i { animation: none; }
     button { border: 2px solid; border-radius: 10px; background: white; padding: 8px 18px; font: inherit; color: black; cursor: pointer; box-shadow: 2px 3px black; }
     button:hover, button:focus-visible { background: #ffe600; }
+    #photo { position: fixed; inset: 0; display: grid; place-items: center; background: #0008; padding: 16px; }
+    #photo[hidden] { display: none; }
+    #photo figure { margin: 0; background: white; border: 2px solid; border-radius: 16px; box-shadow: 5px 6px black; padding: 14px; max-width: min(860px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 14px; }
+    #photo img { min-width: 0; max-width: 100%; max-height: calc(100dvh - 140px); object-fit: contain; border: 2px solid; border-radius: 8px; }
+    #photo figcaption { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    #save { background: #ffe600; }
+    @media (max-height: 520px) and (orientation: landscape) {
+      #photo figure { flex-direction: row; align-items: center; }
+      #photo img { max-width: calc(100vw - 220px); max-height: calc(100dvh - 64px); }
+      #photo figcaption { flex-direction: column; }
+    }
     button:active { transform: translate(2px,3px); box-shadow: none; }
   </style>
 </head>
 <body>
-  <canvas id="canvas" tabindex="0" aria-label="Painted Dunes. Click to aim, use WASD to move and hold the mouse button to paint. Use keys 1 through 4 to switch tips. Press R to reload and Q or E to change colour. Press Tab for maps, settings, controls and multiplayer."></canvas>
+  <canvas id="canvas" tabindex="0" aria-label="Painted Dunes. Click to aim, use WASD to move and hold the mouse button to paint. Use keys 1 through 6 to switch tools. Press P for photo mode. Press R to reload and Q or E to change colour. Press Tab for maps, settings, controls and multiplayer. On the launch screen, press Enter to play solo."></canvas>
   <div id="cover">
     <div>
       <div class="ink" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -39,6 +50,12 @@
       <noscript>Enable JavaScript to play.</noscript>
       <button id="retry" hidden>Try again</button>
     </div>
+  </div>
+  <div id="photo" hidden role="dialog" aria-modal="true" aria-label="Your photo">
+    <figure>
+      <img id="shot" alt="Your photo of the painted world">
+      <figcaption><button id="save">Save photo</button><button id="share" hidden>Share</button><button id="back">Back</button></figcaption>
+    </figure>
   </div>
   <script type="module">
     const cover = document.querySelector("#cover");
@@ -52,6 +69,34 @@
       message.textContent = text;
     }
     const needsGPU = "This game needs WebGPU. Try a recent version of Chrome or Edge with graphics acceleration enabled.";
+    // The engine pauses in a hidden tab. An open room has to keep running while its host sends the code.
+    let roomOpen = false;
+    const visibility = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => roomOpen ? "visible" : visibility.get.call(document)
+    });
+    function keepRoom(open) {
+      roomOpen = open;
+      if (document.hidden) document.dispatchEvent(new Event("visibilitychange"));
+    }
+    function recall(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    }
+    // Stores a value and returns the one it replaced.
+    function remember(key, value) {
+      try {
+        const before = localStorage.getItem(key);
+        localStorage.setItem(key, value);
+        return before;
+      } catch {
+        return null;
+      }
+    }
     function playMix(host, context) {
       let next = 0;
       host.on.paint_mix_block(({ channels, sample_rate }, bytes) => {
@@ -71,7 +116,52 @@
         next += clip.duration;
       });
     }
-    const release = "cfe23c84345d";
+    const photo = document.querySelector("#photo");
+    const shot = document.querySelector("#shot");
+    const share = document.querySelector("#share");
+    const places = ["dunes", "bell-square", "lantern-garden", "moon-dock"];
+    let picture;
+    function closePhoto() {
+      photo.hidden = true;
+      URL.revokeObjectURL(shot.src);
+      shot.removeAttribute("src");
+      picture = undefined;
+      canvas.focus({ preventScroll: true });
+    }
+    // The game holds a clean frame while this copies it.
+    async function takePhoto(map) {
+      const copy = document.createElement("canvas");
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      copy.getContext("2d").drawImage(canvas, 0, 0, copy.width, copy.height);
+      const blob = await new Promise(resolve => copy.toBlob(resolve, "image/png"));
+      if (!blob) return;
+      const now = new Date();
+      const stamp = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()]
+        .map(part => String(part).padStart(2, "0")).join("-");
+      picture = new File([blob], "painted-" + (places[map] ?? "dunes") + "-" + stamp + ".png", { type: "image/png" });
+      if (shot.src) URL.revokeObjectURL(shot.src);
+      shot.src = URL.createObjectURL(picture);
+      share.hidden = !navigator.canShare?.({ files: [picture] });
+      photo.hidden = false;
+      document.querySelector("#save").focus();
+    }
+    document.querySelector("#save").onclick = () => {
+      const link = document.createElement("a");
+      link.href = shot.src;
+      link.download = picture.name;
+      link.click();
+    };
+    share.onclick = () => navigator.share({ files: [picture] }).catch(() => {});
+    document.querySelector("#back").onclick = closePhoto;
+    // Keys pressed over the photo belong to it, not to the game underneath.
+    for (const type of ["keydown", "keyup"]) window.addEventListener(type, event => {
+      if (photo.hidden) return;
+      event.stopImmediatePropagation();
+      if (type === "keydown" && event.key === "Escape") closePhoto();
+    }, { capture: true });
+    const release = "73dbd53d5660";
     const base = new URL("./", import.meta.url);
     // Fetch the largest files side by side now. The game would otherwise find them one dependency at a time.
     async function warm(runtime, version) {
@@ -117,22 +207,50 @@
       try {
         const threaded = !single && !ios && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
         const runtime = new URL(threaded ? "mt/" : "st/", base);
-        const version = threaded ? "0af3f3ec6cbc" : "91c103f4c5ea";
+        const version = threaded ? "cc7b2dd4ec87" : "2b403777e45f";
         warm(threaded ? "mt" : "st", version);
         const { createGame } = await import(new URL("main.js", runtime));
         const audioContext = threaded ? undefined : new AudioContext({ latencyHint: "interactive" });
         const args = ["--standalone", "--github-pages"];
         if (audioContext) args.push("--page-audio");
+        const query = new URL(location.href);
+        const room = query.searchParams.get("room"), attempt = query.searchParams.get("try");
+        if (/^[A-Za-z]{5}$/.test(room ?? "")) args.push("--room-code", room);
+        if (/^[1-9]$/.test(attempt ?? "")) args.push("--join-try", attempt);
+        // A host cannot reconnect a player it has already met, so a return visit signs in as a new guest.
+        const met = recall("painted-dunes.visited");
+        if (!room && /^[A-Z]{5}$/.test(met ?? "")) args.push("--room-met", met);
+        const visit = room ?? query.searchParams.get("kaigen-join");
+        if (visit && remember("painted-dunes.visited", visit) === visit)
+          args.push("--online-profile", "visit" + crypto.randomUUID().slice(0, 8));
+        query.searchParams.delete("try");
+        history.replaceState(null, "", query);
         const game = createGame({
           canvas, audioContext, args,
           baseUrl: base.href,
           wasmUrl: new URL("game.wasm?v=" + version, runtime).href
         });
-        if (audioContext) {
-          const { hostMessages } = await import(new URL("host_messages.gen.js", runtime));
-          playMix(hostMessages(game), audioContext);
-        }
-        game.oncrash = () => fail("The game stopped. Reload to start a new session.");
+        const { hostMessages } = await import(new URL("host_messages.gen.js", runtime));
+        const host = hostMessages(game);
+        host.on.paint_photo(({ map }) => { takePhoto(map).catch(error => console.error(error)); });
+        host.on.paint_met((_, tail) => {
+          const text = new TextDecoder().decode(tail);
+          remember("painted-dunes.visited", /kaigen-join=([^&#\s]+)/.exec(text)?.[1] ?? text.trim());
+        });
+        host.on.paint_rejoin(({ attempt, is_code }, tail) => {
+          const text = new TextDecoder().decode(tail);
+          const next = new URL(location.href);
+          next.searchParams.delete("kaigen-join");
+          next.searchParams.delete("room");
+          if (is_code) next.searchParams.set("room", text);
+          else next.searchParams.set("kaigen-join", /kaigen-join=([^&#\s]+)/.exec(text)?.[1] ?? text.trim());
+          next.searchParams.set("try", attempt);
+          remember("painted-dunes.visited", next.searchParams.get("room") ?? next.searchParams.get("kaigen-join"));
+          location.replace(next);
+        });
+        host.on.paint_room_open(({ open }) => keepRoom(open !== 0));
+        if (audioContext) playMix(host, audioContext);
+        game.oncrash = () => { keepRoom(false); fail("The game stopped. Reload to start a new session."); };
         game.onexit = () => fail("Your session has ended.");
         await game.ready;
         if (game.running) {
