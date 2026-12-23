@@ -161,7 +161,7 @@
       event.stopImmediatePropagation();
       if (type === "keydown" && event.key === "Escape") closePhoto();
     }, { capture: true });
-    const release = "73dbd53d5660";
+    const release = "564f469a99c4";
     const base = new URL("./", import.meta.url);
     // Fetch the largest files side by side now. The game would otherwise find them one dependency at a time.
     async function warm(runtime, version) {
@@ -207,7 +207,7 @@
       try {
         const threaded = !single && !ios && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
         const runtime = new URL(threaded ? "mt/" : "st/", base);
-        const version = threaded ? "cc7b2dd4ec87" : "2b403777e45f";
+        const version = threaded ? "ed23745b9d12" : "a52ba7c016d9";
         warm(threaded ? "mt" : "st", version);
         const { createGame } = await import(new URL("main.js", runtime));
         const audioContext = threaded ? undefined : new AudioContext({ latencyHint: "interactive" });
